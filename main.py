@@ -1,22 +1,42 @@
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from model import Product
 from database import sessionLocal, engine
 import database_models
-
+from sqlalchemy.orm import Session
 app= FastAPI()
 
 database_models.Base.metadata.create_all(bind=engine)
 
-db_session = sessionLocal()
+
 
 products= [
     Product(id= 1, name= 'Computer', description= 'black', price= 5000, quantity= 30),
     Product(id= 2, name= 'Tablet', description= 'black', price= 3000, quantity= 30),
 ]
 
+def get_db():
+    try:
+        db_session = sessionLocal()
+        yield db_session
+    finally:
+        db_session.close()
+
+def init_db():
+    db=sessionLocal()
+
+    count=db.query(database_models.Product).count()
+
+    if count==0:
+        for product in products:
+            db.add(database_models.Product(**product.model_dump()))
+
+    db.commit()
+
+init_db()
+
 @app.get("/products")
-def get_products():
-    return db_session.query(Product).all()
+def get_products(db: Session= Depends(get_db)):
+    return db.query(database_models.Product).all()
 
 
 @app.get("/products/{id}")
