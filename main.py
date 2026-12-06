@@ -1,9 +1,17 @@
 from fastapi import Depends, FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from model import Product
 from database import sessionLocal, engine
 import database_models
 from sqlalchemy.orm import Session
+
 app= FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000"],
+    allow_methods=["*"]
+)
 
 database_models.Base.metadata.create_all(bind=engine)
 
@@ -40,32 +48,40 @@ def get_products(db: Session= Depends(get_db)):
 
 
 @app.get("/products/{id}")
-def getProductById(id:int):
-    for product in products:
-        if product.id == id:
-            return product
+def getProductById(id:int, db: Session= Depends(get_db)):
+    product= db.query(database_models.Product).filter(database_models.Product.id == id).first()
 
-    return "Not products available"
+    if product:
+        return product
+    return "No Product found"
 
-@app.post("/product")
-def createProduct(product: Product):
-    products.append(product)
+   
+
+@app.post("/products")
+def createProduct(product: Product, db: Session=Depends(get_db)):
+    db.add(database_models.Product(**product.model_dump()))
+    db.commit()
     return product
 
-@app.put("/product")
-def updateProduct(id:int, product:Product):
-    for i in range(len(products)):
-        if products[i].id==id:
-            products[i]=product
-            return "Product updated sucessfully"
+@app.put("/products/{id}")
+def updateProduct(id:int, product:Product, db: Session=Depends(get_db)):
+    product1= db.query(database_models.Product).filter(database_models.Product.id == id).first()
 
-    return "No Product found"
+    if product1:
+        for key, value in product.model_dump().items():
+            setattr(product1, key, value)
+        db.commit()
+        return product1
+    else:
+        return "No Product found"
 
-@app.delete("/product/{id}")
-def deleteProduct(id:int):
-    for i in range(len(products)):
-            if products[i].id==id:
-                del products[i]
-                return "Product deleted sucessfully"
+@app.delete("/products/{id}")
+def deleteProduct(id:int, db: Session=Depends(get_db)):
+    product1= db.query(database_models.Product).filter(database_models.Product.id == id).first()
 
-    return "No Product found"
+    if product1:
+        db.delete(product1)
+        db.commit()
+        return "Product deleted successfully"
+    else:
+        return "No Product found"
